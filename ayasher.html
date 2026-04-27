@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trip Itinerary Planner</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+  <style>
+    :root { 
+      --primary: #1a237e; 
+      --accent: #3949ab; 
+      --success: #27ae60; 
+      --danger: #e74c3c;
+      --card-bg: rgba(255, 255, 255, 0.98); 
+    }
+    
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: 'Poppins', sans-serif; margin: 0;
+      background: linear-gradient(rgba(0,0,0,0.5), rgba(0,0,0,0.5)), url('https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1920&q=80');
+      background-size: cover; background-attachment: fixed; min-height: 100vh;
+      display: flex; justify-content: center; align-items: center;
+      overflow-x: hidden;
+    }
+
+    /* Page View Transitions */
+    .page-view {
+        width: 100vw;
+        height: 100vh;
+        display: none;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        position: relative;
+        animation: fadeIn 0.5s ease-out;
+    }
+
+    .active-view { display: flex; }
+
+    /* Navigation Overlay */
+    .top-right-nav {
+      position: absolute;
+      top: 30px;
+      right: 40px;
+      display: flex;
+      gap: 15px;
+      z-index: 100;
+    }
+
+    .nav-btn {
+      width: auto;
+      padding: 10px 25px;
+      border-radius: 30px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 2px solid white;
+      background: rgba(255,255,255,0.1);
+      color: white;
+      transition: all 0.3s ease;
+      backdrop-filter: blur(10px);
+    }
+
+    .nav-btn:hover { background: white; color: var(--primary); }
+
+    .hero-content {
+      text-align: center;
+      color: white;
+    }
+
+    .hero-content h1 {
+      font-family: 'Playfair Display', serif;
+      font-size: clamp(2.5rem, 8vw, 4.5rem);
+      margin-bottom: 10px;
+      text-shadow: 0 4px 15px rgba(0,0,0,0.5);
+    }
+
+    /* Auth Cards */
+    .auth-card {
+      background: var(--card-bg);
+      padding: 40px;
+      border-radius: 24px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+      width: 90%;
+      max-width: 400px;
+      text-align: left;
+    }
+
+    .auth-card h2 { margin-top: 0; color: var(--primary); font-family: 'Playfair Display', serif; }
+
+    /* Planner Dashboard */
+    .container { 
+      background: var(--card-bg); 
+      padding: 40px; 
+      border-radius: 24px; 
+      box-shadow: 0 25px 70px rgba(0,0,0,0.4); 
+      width: 95%; 
+      max-width: 1100px; 
+      margin: 20px auto;
+    }
+
+    label { font-weight: 600; font-size: 14px; color: #444; display: block; margin-top: 15px; }
+    input, select, button { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: 12px; font-family: inherit; transition: 0.3s; }
+    input:focus, select:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px rgba(57, 73, 171, 0.1); }
+    
+    .planner-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 40px; }
+    .map-box { border-radius: 15px; overflow: hidden; border: 1px solid #ddd; height: 320px; margin-top: 15px; background: #eee; }
+    
+    button.primary-btn { background: var(--primary); color: white; font-weight: 600; border: none; cursor: pointer; }
+    button.primary-btn:hover { background: var(--accent); transform: translateY(-2px); }
+    
+    /* Notification Message Box */
+    #messageBox {
+        position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+        padding: 15px 30px; border-radius: 50px; background: #333; color: white;
+        z-index: 9999; display: none; font-weight: 600; box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+    }
+
+    /* Itinerary Portal Styling */
+    #itineraryPortal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #f4f7f6; z-index: 2000; overflow-y: auto; padding: 20px; }
+    .portal-inner { max-width: 900px; margin: 0 auto; }
+    
+    .day-card { background: white; border-radius: 15px; margin: 30px 0; box-shadow: 0 4px 15px rgba(0,0,0,0.1); border-left: 10px solid var(--primary); overflow: hidden; }
+    .day-card h3 { padding: 20px; margin: 0; background: #f8f9fa; color: var(--primary); border-bottom: 1px solid #eee; }
+    
+    .time-slot { display: grid; grid-template-columns: 120px 1fr; padding: 15px 20px; border-bottom: 1px solid #f0f0f0; }
+    .period-label { color: #000; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; }
+
+    .budget-summary-box { background: var(--primary); color: white; padding: 20px; border-radius: 12px; display: flex; justify-content: space-between; margin-bottom: 20px; flex-wrap: wrap; gap: 10px;}
+    .day-budget-bar { background: #f1f8e9; padding: 15px 20px; display: grid; grid-template-columns: 1fr 1fr; font-size: 13px; }
+    .shopping-highlight { background: #e8f5e9; padding: 10px 20px; text-align: center; color: var(--success); font-weight: bold; border-top: 1px solid #c8e6c9; }
+    .weather-backup-box { background: #fff3e0; padding: 15px 20px; font-size: 13px; border-left: 5px solid #ffb74d; display: flex; align-items: center; gap: 10px; }
+    
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+    @media (max-width: 768px) {
+        .top-right-nav { right: 20px; top: 20px; }
+        .hero-content h1 { font-size: 2.5rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="messageBox"></div>
+
+  <!-- VIEW 1: LANDING PAGE -->
+  <div id="heroPage" class="page-view active-view">
+    <div class="top-right-nav">
+  <button class="nav-btn" onclick="showView('loginPage')">Login</button>
+  <button class="nav-btn" onclick="showView('signupPage')">Register</button>
+  <button class="nav-btn" onclick="showView('adminPage')">Admin</button>
+</div>
+    <div class="hero-content">
+      <h1>🌍 Trip Itinerary Planner</h1>
+      <p style="letter-spacing: 3px; text-transform: uppercase;">Discover the beauty of India</p>
+    </div>
+  </div>
+
+  <!-- VIEW 2: LOGIN PAGE -->
+  <div id="loginPage" class="page-view">
+    <div class="auth-card">
+      <h2>Welcome Back</h2>
+      <label>Username</label>
+      <input type="text" id="loginUser" placeholder="Enter username">
+      <label>Password</label>
+      <input type="password" id="loginPass" placeholder="••••••••">
+      <button class="primary-btn" style="margin-top: 20px;" onclick="login()">Sign In</button>
+      <button style="background:none; border:none; color:var(--accent); cursor:pointer; font-size:12px; margin-top:10px;" onclick="showView('heroPage')">← Back to Home</button>
+    </div>
+  </div>
+
+  <!-- VIEW 3: SIGNUP PAGE -->
+  <div id="signupPage" class="page-view">
+    <div class="auth-card">
+      <h2 style="color: var(--accent);">Create Account</h2>
+      <label>Username</label>
+      <input type="text" id="signupUser" placeholder="New Username">
+      <label>Password</label>
+      <input type="password" id="signupPass" placeholder="New Password">
+      <button class="primary-btn" style="background-color: var(--accent); margin-top: 20px;" onclick="signup()">Register Now</button>
+      <button style="background:none; border:none; color:var(--accent); cursor:pointer; font-size:12px; margin-top:10px;" onclick="showView('heroPage')">← Back to Home</button>
+    </div>
+  </div>
+
+  <!-- VIEW ADMIN PAGE -->
+<div id="adminPage" class="page-view">
+  <div class="auth-card">
+    <h2>Admin Login</h2>
+
+    <label>Username</label>
+    <input type="text" id="adminUser">
+
+    <label>Password</label>
+    <input type="password" id="adminPass">
+
+    <button class="primary-btn" onclick="adminLogin()">Login</button>
+
+    <button onclick="showView('heroPage')" style="background:none;border:none;margin-top:10px;">← Back</button>
+  </div>
+</div>
+  <!-- VIEW 4: MAIN DASHBOARD -->
+  <div id="plannerPage" class="page-view" style="display:none; height:auto; padding: 40px 0;">
+    <div class="container">
+        <div style="display:flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+            <h2 id="welcome" style="margin:0; font-family: 'Playfair Display';">Namaste!</h2>
+            <button onclick="logout()" style="width:auto; padding:8px 20px; background:#666; color:white; border:none; border-radius:8px; cursor:pointer;">Logout</button>
+        </div>
+
+        <div class="planner-grid">
+          <div>
+            <label>📅 Travel Dates</label>
+            <div style="display:flex; gap:10px">
+                <input type="date" id="startDate" value="2026-02-10">
+                <input type="date" id="endDate" value="2026-02-14">
+            </div>
+            
+            <label>📍 Indian State / City</label>
+            <input type="text" id="location" placeholder="e.g. Hyderabad, Delhi, Mumbai, Kerala, Goa" oninput="updateUI()">
+            
+            <div class="map-box">
+                <iframe id="mapFrame" width="100%" height="100%" frameborder="0" src="about:blank"></iframe>
+            </div>
+          </div>
+
+          <div>
+            <label>🏨 Hotel Preference</label>
+            <select id="hotelStandard" onchange="updateUI()">
+                <option value="luxury">Luxury (5-Star)</option>
+                <option value="boutique">Boutique (4-Star)</option>
+                <option value="economy">Economy (3-Star)</option>
+            </select>
+
+            <label>🛋️ Recommended Stay</label>
+            <input type="text" id="recHotel" readonly style="background:#f8fafc; font-weight:bold; color:var(--accent)" placeholder="Auto-suggested hotel">
+
+            <label>🚗 Transport Mode</label>
+            <select id="transportMode">
+                <option>Private SUV/Sedan</option>
+                <option>Local Taxi / Auto</option>
+                <option>Public Transport (Metro/Bus)</option>
+            </select>
+
+            <label>💰 Total Budget (INR)</label>
+            <input type="number" id="budget" value="45000">
+
+            <button class="primary-btn" style="margin-top:20px; padding:18px;" onclick="generateItinerary()">✨ Generate Smart Itinerary</button>
+          </div>
+        </div>
+    </div>
+  </div>
+
+  <!-- VIEW 5: ITINERARY RESULT -->
+  <div id="itineraryPortal">
+    <div class="portal-inner">
+      <div style="display:flex; justify-content:space-between; margin-bottom: 20px;">
+        <button onclick="closePortal()" style="width:auto; background:#e74c3c; color:white; padding:10px 25px; border:none; border-radius:10px; cursor:pointer; font-weight:600;">← Back</button>
+        <button onclick="downloadPDF()" style="width:auto; background:var(--success); color:white; padding:10px 25px; border:none; border-radius:10px; cursor:pointer; font-weight:600;">📥 DOWNLOAD PDF</button>
+      </div>
+      
+      <div id="downloadArea">
+          <h1 style="text-align:center; color:var(--primary); font-family: 'Playfair Display';">Customized Travel Roadmap</h1>
+          <div id="summaryBar" class="budget-summary-box"></div>
+          <div id="itineraryContent"></div>
+      </div>
+    </div>
+  </div>
+  
+
+<script>
+
+/* USER LOGIN DATA */
+const users = {
+  "varun": "varun@50"
+};
+
+/* OTP STORAGE */
+let otpStore = {};
+
+const destinationData = {
+
+"andhra pradesh":{
+luxury:"Novotel Visakhapatnam",
+boutique:"Dolphin Hotel Vizag",
+economy:"Treebo MVP Grand",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Araku Valley"},
+{time:"01:30 PM",act:"Borra Caves"},
+{time:"05:30 PM",act:"RK Beach"},
+{time:"09:00 PM",act:"Seafood Dinner"}
+]
+]
+},
+
+"arunachal pradesh":{
+luxury:"Tawang Heritage",
+boutique:"Hotel Mon Valley",
+economy:"Hotel Buddha",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Tawang Monastery"},
+{time:"01:30 PM",act:"Sela Pass"},
+{time:"05:30 PM",act:"Madhuri Lake"},
+{time:"09:00 PM",act:"Dinner"}
+]
+]
+},
+
+"assam":{
+luxury:"Radisson Blu Guwahati",
+boutique:"Hotel Dynasty",
+economy:"Treebo Hotel",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Kaziranga Safari"},
+{time:"01:30 PM",act:"Kamakhya Temple"},
+{time:"05:30 PM",act:"Brahmaputra Cruise"},
+{time:"09:00 PM",act:"Dinner"}
+]
+]
+},
+
+"bihar":{
+luxury:"Hotel Maurya",
+boutique:"Lemon Tree Patna",
+economy:"Hotel Chanakya",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Mahabodhi Temple"},
+{time:"01:30 PM",act:"Nalanda Ruins"},
+{time:"05:30 PM",act:"Rajgir Hills"},
+{time:"09:00 PM",act:"Dinner"}
+]
+]
+},
+
+"chhattisgarh":{
+luxury:"Courtyard Raipur",
+boutique:"Hotel Babylon",
+economy:"Hotel Mayura",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Chitrakote Falls"},
+{time:"01:30 PM",act:"Kanger Valley"},
+{time:"05:30 PM",act:"Local Market"},
+{time:"09:00 PM",act:"Dinner"}
+]
+]
+},
+
+"goa":{
+luxury:"Taj Exotica",
+boutique:"Hard Rock Hotel",
+economy:"Zostel Goa",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Baga Beach"},
+{time:"01:30 PM",act:"Water Sports"},
+{time:"05:30 PM",act:"Fort Aguada"},
+{time:"09:00 PM",act:"Beach Party"}
+]
+]
+},
+
+"gujarat":{
+luxury:"The Leela Gandhinagar",
+boutique:"Fortune Landmark",
+economy:"Hotel Accolade",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Statue of Unity"},
+{time:"01:30 PM",act:"Gir Safari"},
+{time:"05:30 PM",act:"Sabarmati Ashram"},
+{time:"09:00 PM",act:"Dinner"}
+]
+]
+},
+
+"haryana":{
+luxury:"Oberoi Gurgaon",
+boutique:"Lemon Tree Gurgaon",
+economy:"DS Clarks",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Kurukshetra"},
+{time:"01:30 PM",act:"Sultanpur Sanctuary"},
+{time:"05:30 PM",act:"CyberHub"},
+{time:"09:00 PM",act:"Dinner"}
+]
+]
+},
+
+"himachal pradesh":{
+luxury:"Wildflower Hall Shimla",
+boutique:"Snow Valley Resort",
+economy:"Hotel Willow Banks",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Shimla Mall Road"},
+{time:"01:30 PM",act:"Kufri"},
+{time:"05:30 PM",act:"Solang Valley"},
+{time:"09:00 PM",act:"Bonfire"}
+]
+]
+},
+
+"jharkhand":{
+luxury:"Radisson Ranchi",
+boutique:"Capitol Hill",
+economy:"Hotel Green Horizon",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Dassam Falls"},
+{time:"01:30 PM",act:"Rock Garden"},
+{time:"05:30 PM",act:"Birsa Zoo"},
+{time:"09:00 PM",act:"Dinner"}
+]
+]
+},
+
+"karnataka":{
+luxury:"Taj West End",
+boutique:"Chancery Pavilion",
+economy:"Hotel Empire",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Mysore Palace"},
+{time:"01:30 PM",act:"Chamundi Hills"},
+{time:"05:30 PM",act:"Brindavan Gardens"},
+{time:"09:00 PM",act:"Dinner"}
+]
+]
+},
+
+"kerala":{
+luxury:"The Leela Kovalam",
+boutique:"Fragrant Nature",
+economy:"Zostel Alleppey",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Munnar Tea Gardens"},
+{time:"01:30 PM",act:"Eravikulam Park"},
+{time:"05:30 PM",act:"Kathakali Show"},
+{time:"09:00 PM",act:"Dinner"}
+]
+]
+},
+
+"madhya pradesh":{
+luxury:"Taj Lakefront Bhopal",
+boutique:"Jehan Numa Palace",
+economy:"Hotel Shree Vatika",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Khajuraho Temples"},
+{time:"01:30 PM",act:"Sanchi Stupa"},
+{time:"05:30 PM",act:"Upper Lake"},
+{time:"09:00 PM",act:"Dinner"}
+]
+]
+},
+
+"maharashtra":{
+luxury:"Taj Mahal Palace",
+boutique:"Marine Plaza",
+economy:"Hotel Suba",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Gateway of India"},
+{time:"01:30 PM",act:"Elephanta Caves"},
+{time:"05:30 PM",act:"Marine Drive"},
+{time:"09:00 PM",act:"Dinner"}
+]
+]
+},
+
+"manipur":{
+luxury:"Classic Grande Imphal",
+boutique:"Hotel Imphal",
+economy:"Sangai Continental",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Loktak Lake"},
+{time:"01:30 PM",act:"Kangla Fort"},
+{time:"05:30 PM",act:"Ima Market"},
+{time:"09:00 PM",act:"Dinner"}
+]
+]
+},
+
+"meghalaya":{
+luxury:"Ri Kynjai Resort",
+boutique:"Hotel Polo Towers",
+economy:"Hotel Centre Point",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Living Root Bridges"},
+{time:"01:30 PM",act:"Cherrapunji"},
+{time:"05:30 PM",act:"Shillong Peak"},
+{time:"09:00 PM",act:"Dinner"}
+]
+]
+},
+
+"mizoram":{
+luxury:"Hotel Regency Aizawl",
+boutique:"Hotel Floria",
+economy:"Hotel Sangria",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Reiek Hills"},
+{time:"01:30 PM",act:"Durtlang Hills"},
+{time:"05:30 PM",act:"Solomon Temple"},
+{time:"09:00 PM",act:"Dinner"}
+]
+]
+},
+
+"nagaland":{
+luxury:"Hotel Japfu Kohima",
+boutique:"Hotel De Oriental",
+economy:"Cedar Hotel",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Kohima War Cemetery"},
+{time:"01:30 PM",act:"Dzükou Valley"},
+{time:"05:30 PM",act:"Local Market"},
+{time:"09:00 PM",act:"Dinner"}
+]
+]
+},
+
+"odisha":{
+luxury:"Mayfair Lagoon",
+boutique:"Swosti Premium",
+economy:"Hotel Pushpak",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Jagannath Temple"},
+{time:"01:30 PM",act:"Konark Sun Temple"},
+{time:"05:30 PM",act:"Puri Beach"},
+{time:"09:00 PM",act:"Dinner"}
+]
+]
+},
+
+"punjab":{
+luxury:"Hyatt Regency",
+boutique:"Ramada Amritsar",
+economy:"Hong Kong Inn",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Golden Temple"},
+{time:"01:30 PM",act:"Jallianwala Bagh"},
+{time:"05:30 PM",act:"Wagah Border"},
+{time:"09:00 PM",act:"Dinner"}
+]
+]
+},
+
+"rajasthan":{
+luxury:"Umaid Bhawan Palace",
+boutique:"Alsisar Haveli",
+economy:"Pearl Palace",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Amber Fort"},
+{time:"01:30 PM",act:"City Palace"},
+{time:"05:30 PM",act:"Hawa Mahal"},
+{time:"09:00 PM",act:"Dinner"}
+]
+]
+},
+
+"sikkim":{
+luxury:"Mayfair Gangtok",
+boutique:"Summit Golden Crescent",
+economy:"Hotel Tibet",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Tsomgo Lake"},
+{time:"01:30 PM",act:"Rumtek Monastery"},
+{time:"05:30 PM",act:"MG Marg"},
+{time:"09:00 PM",act:"Dinner"}
+]
+]
+},
+
+"tamil nadu":{
+luxury:"ITC Grand Chola",
+boutique:"The Raintree",
+economy:"Hotel Abu Palace",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Marina Beach"},
+{time:"01:30 PM",act:"Kapaleeshwarar Temple"},
+{time:"05:30 PM",act:"Mahabalipuram"},
+{time:"09:00 PM",act:"Dinner"}
+]
+]
+},
+
+"telangana":{
+luxury:"Taj Falaknuma Palace",
+boutique:"ITC Kohenur",
+economy:"Red Fox Hotel",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Charminar"},
+{time:"01:30 PM",act:"Golconda Fort"},
+{time:"05:30 PM",act:"Hussain Sagar"},
+{time:"09:00 PM",act:"Dinner"}
+]
+]
+},
+
+"tripura":{
+luxury:"Ginger Agartala",
+boutique:"Hotel Polo Towers",
+economy:"Hotel Sonar Tori",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Ujjayanta Palace"},
+{time:"01:30 PM",act:"Neermahal"},
+{time:"05:30 PM",act:"Sepahijala Sanctuary"},
+{time:"09:00 PM",act:"Dinner"}
+]
+]
+},
+
+"uttar pradesh":{
+luxury:"Taj Hotel Lucknow",
+boutique:"Lemon Tree",
+economy:"Hotel Gemini",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Taj Mahal"},
+{time:"01:30 PM",act:"Agra Fort"},
+{time:"05:30 PM",act:"Mehtab Bagh"},
+{time:"09:00 PM",act:"Dinner"}
+]
+]
+},
+
+"uttarakhand":{
+luxury:"Taj Rishikesh Resort",
+boutique:"Aloha Rishikesh",
+economy:"Hotel Ganga Kinare",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Rishikesh Ganga Aarti"},
+{time:"01:30 PM",act:"Laxman Jhula"},
+{time:"05:30 PM",act:"River Rafting"},
+{time:"09:00 PM",act:"Dinner"}
+]
+]
+},
+
+"west bengal":{
+luxury:"ITC Royal Bengal",
+boutique:"The Lalit",
+economy:"Hotel Dee Empresa",
+dailyPlans:[
+[
+{time:"09:00 AM",act:"Victoria Memorial"},
+{time:"01:30 PM",act:"Howrah Bridge"},
+{time:"05:30 PM",act:"Dakshineswar Temple"},
+{time:"09:00 PM",act:"Dinner"}
+]
+]
+}
+
+}
+
+/* MESSAGE DISPLAY */
+function showMsg(msg, color) {
+  const box = document.getElementById("msgBox");
+
+  if (!box) return;
+
+  box.innerText = msg;
+  box.style.color = color;
+  box.style.display = "block";
+
+  setTimeout(() => {
+    box.style.display = "none";
+  }, 3000);
+}
+
+
+/* PAGE SWITCHING */
+function showView(id) {
+
+  document.querySelectorAll(".page-view").forEach(page => {
+    page.classList.remove("active-view");
+  });
+
+  const page = document.getElementById(id);
+  if (page) {
+    page.classList.add("active-view");
+  }
+}
+
+
+/* LOGIN FUNCTION */
+function login() {
+
+  const user = document.getElementById("username").value.trim();
+  const pass = document.getElementById("password").value.trim();
+
+  if (users[user] && users[user] === pass) {
+
+    showMsg("Login successful", "green");
+    showView("plannerPage");
+
+  } else {
+
+    showMsg("Invalid username or password", "red");
+
+  }
+}
+
+
+/* GENERATE OTP */
+function generateOTP() {
+
+  const email = document.getElementById("email").value;
+
+  if (!email) {
+    showMsg("Enter email first", "red");
+    return;
+  }
+
+  const otp = Math.floor(100000 + Math.random() * 900000);
+
+  otpStore[email] = otp;
+
+  showMsg("OTP sent (demo: " + otp + ")", "green");
+}
+
+
+/* VERIFY OTP */
+function verifyOTP() {
+
+  const email = document.getElementById("email").value;
+  const entered = document.getElementById("otp").value;
+
+  if (otpStore[email] && entered == otpStore[email]) {
+
+    showMsg("OTP verified", "green");
+    showView("plannerPage");
+
+  } else {
+
+    showMsg("Invalid OTP", "red");
+
+  }
+}
+
+
+/* GENERATE ITINERARY */
+function generateItinerary() {
+
+  const input = document.getElementById("location").value.toLowerCase().trim();
+
+  const key = Object.keys(destinationData).find(place =>
+    input.includes(place)
+  );
+
+  if (!key) {
+    showMsg("Destination not found", "red");
+    return;
+  }
+
+  const place = destinationData[key];
+
+  /* LOAD MAP */
+  const map = document.getElementById("mapFrame");
+  if (map) {
+    map.src =
+      "https://www.google.com/maps?q=" +
+      encodeURIComponent(input) +
+      "&output=embed";
+  }
+
+  let html = "";
+
+  place.dailyPlans.forEach((day, index) => {
+
+    html += `<div class="day-card">
+              <h3>Day ${index + 1}</h3>`;
+
+    day.forEach(item => {
+
+      html += `
+        <p><strong>${item.time}</strong> - ${item.act}</p>
+      `;
+
+    });
+
+    html += `</div>`;
+  });
+
+  document.getElementById("itineraryOutput").innerHTML = `
+  
+  <h2>${key.toUpperCase()}</h2>
+
+  <div class="hotel-box">
+  <p><b>Luxury:</b> ${place.luxury}</p>
+  <p><b>Boutique:</b> ${place.boutique}</p>
+  <p><b>Economy:</b> ${place.economy}</p>
+  </div>
+
+  ${html}
+  
+  `;
+}
+
+
+/* DOWNLOAD PDF */
+function downloadPDF() {
+
+  const element = document.getElementById("itineraryOutput");
+
+  if (!element || element.innerHTML.trim() === "") {
+    showMsg("Generate itinerary first", "red");
+    return;
+  }
+
+  const options = {
+    margin: 0.5,
+    filename: "trip-itinerary.pdf",
+    image: { type: "jpeg", quality: 0.98 },
+    html2canvas: { scale: 2 },
+    jsPDF: { unit: "in", format: "letter", orientation: "portrait" }
+  };
+
+  html2pdf().set(options).from(element).save();
+}
+
+
+/* ADMIN LOGIN */
+function adminLogin() {
+
+  const pass = document.getElementById("adminPass").value;
+
+  if (pass === "admin123") {
+
+    showView("adminPanel");
+    showMsg("Admin login success", "green");
+
+  } else {
+
+    showMsg("Wrong admin password", "red");
+
+  }
+}
+
+
+/* CLOSE ADMIN PANEL */
+function closePortal() {
+
+  showView("homePage");
+
+}
+
+
+/* UI LOAD */
+window.onload = function () {
+
+  const year = document.getElementById("year");
+
+  if (year) {
+    year.innerText = new Date().getFullYear();
+  }
+
+};
+
+</script>
+</body>
+</html>
